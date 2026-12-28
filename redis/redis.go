@@ -5,8 +5,10 @@
 //
 //	redis://user:password@localhost:6379/0
 //	rediss://user:password@redis.example.com:6379/0
+//	unix:///run/redis/redis.sock?db=0
 //
-// rediss uses TLS and checks the certificate of the server.
+// rediss uses TLS and checks the certificate of the server. unix is a Unix
+// socket of this host, whose file permissions say who can connect.
 //
 // # What the server needs
 //
@@ -98,8 +100,8 @@ type Queue struct {
 	closed bool
 }
 
-// Open connects to the server at address, a redis:// or rediss:// URL, and
-// checks that it answers.
+// Open connects to the server at address, a redis://, rediss:// or unix:// URL,
+// and checks that it answers.
 func Open(ctx context.Context, address string) (*Queue, error) {
 	return openWith(ctx, address, timing{
 		lease: leaseTime, poll: pollTime, keep: keepTime,

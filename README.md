@@ -43,7 +43,7 @@ Every driver keeps the same rules:
 
 [`driver.Open`](https://pkg.go.dev/github.com/evcorehq/ocppqueue/driver) selects
 the driver by the scheme of a URL, so an operator chooses the server with one
-setting: `redis://` or `rediss://` (TLS).
+setting: `redis://`, `rediss://` (TLS) or `unix://` (a Unix socket).
 
 The Redis or Valkey server needs `appendonly yes`, or a restart loses the messages
 that wait. Keep its default `maxmemory-policy noeviction`.

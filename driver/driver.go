@@ -4,6 +4,7 @@
 //
 //	redis://localhost:6379/0    Redis or Valkey
 //	rediss://localhost:6379/0   Redis or Valkey, with TLS
+//	unix:///run/redis.sock      Redis or Valkey, on a Unix socket
 //
 // A program that uses this package lets its operator choose the queue server
 // with one setting.
@@ -21,7 +22,7 @@ import (
 
 // ErrUnknownScheme reports a URL whose scheme names no driver.
 var ErrUnknownScheme = errors.New(
-	"unknown queue scheme, use redis:// or rediss://",
+	"unknown queue scheme, use redis://, rediss:// or unix://",
 )
 
 // Open connects to the queue server at address. An address with another scheme
@@ -32,7 +33,7 @@ func Open(ctx context.Context, address string) (ocppqueue.Queue, error) {
 	scheme, _, _ := strings.Cut(address, "://")
 
 	switch strings.ToLower(scheme) {
-	case "redis", "rediss":
+	case "redis", "rediss", "unix":
 		queue, err := redis.Open(ctx, address)
 		if err != nil {
 			return nil, fmt.Errorf("open the queue: %w", err)
