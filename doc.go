@@ -40,7 +40,8 @@
 //
 // # Drivers
 //
-// Package memory keeps the messages in the process, for tests and for programs
-// that run both sides in one process. Package queuetest checks that a driver
-// keeps the rules above.
+// Package redis is the driver for Redis and Valkey. Package memory keeps the
+// messages in the process, for tests and for programs that run both sides in
+// one process. Package driver selects a driver by the scheme of a URL. Package
+// queuetest checks that a driver keeps the rules above.
 package ocppqueue

@@ -38,7 +38,16 @@ Every driver keeps the same rules:
 
 | Package | Server |
 | --- | --- |
+| [redis](https://pkg.go.dev/github.com/evcorehq/ocppqueue/redis) | Redis and Valkey. Tested on Redis 8 and Valkey 9 |
 | [memory](https://pkg.go.dev/github.com/evcorehq/ocppqueue/memory) | None: the messages stay in the process. For tests, and for programs that run both sides in one process |
+
+[`driver.Open`](https://pkg.go.dev/github.com/evcorehq/ocppqueue/driver) selects
+the driver by the scheme of a URL, so an operator chooses the server with one
+setting: `redis://` or `rediss://` (TLS).
+
+The Redis or Valkey server needs `appendonly yes`, or a restart loses the messages
+that wait. Keep its default `maxmemory-policy noeviction`.
+[ADR 0001](docs/adr/0001-redis-with-scripts.md) says how the driver works.
 
 To write a driver for another server, implement `ocppqueue.Queue` and call
 [`queuetest.Run`](https://pkg.go.dev/github.com/evcorehq/ocppqueue/queuetest) in
@@ -57,15 +66,15 @@ go get github.com/evcorehq/ocppqueue
 ## Usage
 
 ```go
-broker := memory.NewBroker()
-gateway, core := broker.Open(), broker.Open()
+// One queue in the gateway and one in the core.
+queue, err := driver.Open(ctx, "redis://localhost:6379/0")
 
-err := gateway.Publish(ctx, "core", ocppqueue.Message{
+err = queue.Publish(ctx, "core", ocppqueue.Message{
     Key:  "default/cs001", // the station: its messages stay in order
     Body: frame,
 })
 
-delivery, err := core.Receive(ctx, "core")
+delivery, err := queue.Receive(ctx, "core")
 // Do the work with delivery.Message().Body, then end the delivery.
 err = delivery.Ack(ctx)
 ```
@@ -77,7 +86,8 @@ modules:
 
 | Module | Why |
 | --- | --- |
-| None | `ocppqueue` uses the standard library only. |
+| [go-redis](https://github.com/redis/go-redis) | The client of Redis and Valkey: it reconnects, supports TLS and runs scripts. Only package `redis` uses it |
+| [testcontainers-go](https://github.com/testcontainers/testcontainers-go) | Starts the queue servers of the integration tests. Only tests use it |
 
 ## Documentation
 

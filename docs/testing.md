@@ -218,9 +218,12 @@ CI runs the same commands. Run `make check` before pushing.
 - Category: primitive library. Coverage floor: 90%.
 - `queuetest.Run` holds the rules of the port. Every driver runs it, so a rule is
   tested in the same way on each queue server.
-- Levels: unit. The in-memory driver is a real driver, not a fake, and has no
-  I/O. The drivers of queue servers add integration tests, on the real server.
+- Levels: unit and integration. The in-memory driver is a real driver, not a
+  fake, and has no I/O. The Redis driver runs on Redis 8 and on Valkey 9, which
+  Testcontainers starts. Its own tests cover a receiver that dies, the renewal of
+  a lease and the end of an unused destination.
 - Fuzz targets: none. The queue never reads a body.
-- Benchmarks: none yet.
+- Benchmarks: `BenchmarkQueue` in `redis` moves messages through the server that
+  `REDIS_URL` names. Without the variable it skips.
 - Race tests: `OrderPerKey` in `queuetest` publishes on several keys at once and
   reads with eight receivers on four connections.
