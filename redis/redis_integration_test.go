@@ -25,6 +25,8 @@ const (
 	quietTime = 200 * time.Millisecond
 	// shortLease lets a test wait for the end of a lease.
 	shortLease = 600 * time.Millisecond
+	// severalLeases is a time in which a lease would end more than once.
+	severalLeases = 4 * shortLease
 	// requireDocker is the variable that makes a missing Docker a failure, as
 	// in the other repositories of the engine.
 	requireDocker = "TESTDB_REQUIRE_DOCKER"
@@ -240,7 +242,7 @@ func testRenewsTheLease(t *testing.T, address string) {
 
 	held := receive(t, slow, name, waitTime)
 
-	if got := receive(t, other, name, 3*shortLease); got != nil {
+	if got := receive(t, other, name, severalLeases); got != nil {
 		t.Fatalf("another receiver got %s", got.Message().Body)
 	}
 
@@ -285,7 +287,7 @@ func testUseKeeps(t *testing.T, address string) {
 
 	held := receive(t, queue, name, waitTime)
 
-	time.Sleep(4 * shortLease)
+	time.Sleep(severalLeases)
 
 	err := held.Ack(t.Context())
 	if err != nil {

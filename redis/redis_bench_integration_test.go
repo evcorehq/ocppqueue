@@ -27,7 +27,11 @@ func BenchmarkQueue(b *testing.B) {
 
 	defer func() { _ = queue.Close() }()
 
-	const size = 200
+	const (
+		size    = 200
+		next    = 1
+		decimal = 10
+	)
 
 	var number atomic.Int64
 
@@ -36,7 +40,7 @@ func BenchmarkQueue(b *testing.B) {
 	b.ReportAllocs()
 	b.RunParallel(func(loop *testing.PB) {
 		for loop.Next() {
-			key := "cp-" + strconv.FormatInt(number.Add(1), 10)
+			key := "cp-" + strconv.FormatInt(number.Add(next), decimal)
 
 			err := move(
 				b.Context(), queue, ocppqueue.Message{Key: key, Body: body},

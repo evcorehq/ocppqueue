@@ -11,6 +11,9 @@ import (
 	"time"
 )
 
+// openTimeout is the longest that a call of Open may take.
+const openTimeout = 10 * time.Second
+
 // TestOpenErrors: Open reports a wrong address and a server that does not
 // answer. No error shows the password.
 func TestOpenErrors(t *testing.T) {
@@ -24,7 +27,7 @@ func TestOpenErrors(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
 
-			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+			ctx, cancel := context.WithTimeout(t.Context(), openTimeout)
 			defer cancel()
 
 			_, err := Open(ctx, address)
