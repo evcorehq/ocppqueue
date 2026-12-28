@@ -12,6 +12,9 @@ import (
 	"github.com/evcorehq/ocppqueue/driver"
 )
 
+// openTimeout is the longest that a call of Open may take.
+const openTimeout = 10 * time.Second
+
 // TestOpenUnknownScheme: a scheme without a driver is an error, and the error
 // does not show the password.
 func TestOpenUnknownScheme(t *testing.T) {
@@ -43,7 +46,7 @@ func TestOpenRedis(t *testing.T) {
 		t.Run(address, func(t *testing.T) {
 			t.Parallel()
 
-			ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+			ctx, cancel := context.WithTimeout(t.Context(), openTimeout)
 			defer cancel()
 
 			_, err := driver.Open(ctx, address)
