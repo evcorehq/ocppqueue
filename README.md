@@ -28,7 +28,8 @@ it knows no OCPP message.
 Every driver keeps the same rules:
 
 - **Order for each key.** The messages of one key arrive in the order in which
-  they were published.
+  the server stored them. A message whose `Publish` call returned before another
+  one started arrives first.
 - **One at a time for each key.** A message does not arrive while an earlier one
   of its key is still in work.
 - **At least once.** When a receiver dies before the Ack, another one gets the

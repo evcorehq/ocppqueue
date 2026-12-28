@@ -20,7 +20,8 @@
 // # What every driver guarantees
 //
 //   - Order for each key. The messages of one key on one destination arrive in
-//     the order in which their Publish calls returned.
+//     the order in which the server stored them. So a message whose Publish
+//     call returned before another Publish call started arrives first.
 //   - One at a time for each key. A message does not arrive while an earlier
 //     one of the same key and destination is still in work. So many receivers
 //     can work at once without breaking the order of a key.
