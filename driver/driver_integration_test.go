@@ -5,6 +5,7 @@ package driver_test
 import (
 	"context"
 	"os"
+	"runtime"
 	"testing"
 	"time"
 
@@ -22,7 +23,7 @@ func TestOpen(t *testing.T) {
 	t.Parallel()
 
 	if os.Getenv("TESTDB_REQUIRE_DOCKER") == "" {
-		testcontainers.SkipIfProviderIsNotHealthy(t)
+		skipWithoutDocker(t)
 	}
 
 	ctx, cancel := context.WithTimeout(t.Context(), startTime)
@@ -58,4 +59,16 @@ func TestOpen(t *testing.T) {
 	if err != nil {
 		t.Errorf("Close: %v", err)
 	}
+}
+
+// skipWithoutDocker skips a test that has no Docker for Linux containers. The
+// Windows runners of GitHub have a Docker that runs Windows containers only.
+func skipWithoutDocker(t *testing.T) {
+	t.Helper()
+
+	if runtime.GOOS == "windows" {
+		t.Skip("the image of the server needs Linux containers")
+	}
+
+	testcontainers.SkipIfProviderIsNotHealthy(t)
 }

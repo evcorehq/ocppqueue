@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"os"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -82,12 +83,24 @@ func testRules(t *testing.T, address string) {
 	})
 }
 
+// skipWithoutDocker skips a test that has no Docker for Linux containers. The
+// Windows runners of GitHub have a Docker that runs Windows containers only.
+func skipWithoutDocker(t *testing.T) {
+	t.Helper()
+
+	if runtime.GOOS == "windows" {
+		t.Skip("the image of the server needs Linux containers")
+	}
+
+	testcontainers.SkipIfProviderIsNotHealthy(t)
+}
+
 // start runs a server and returns its address.
 func start(t *testing.T, image string) string {
 	t.Helper()
 
 	if os.Getenv(requireDocker) == "" {
-		testcontainers.SkipIfProviderIsNotHealthy(t)
+		skipWithoutDocker(t)
 	}
 
 	ctx, cancel := context.WithTimeout(t.Context(), startTime)
