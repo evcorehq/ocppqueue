@@ -17,6 +17,7 @@ with the section names of Conventional Changelog. The project follows
   workflow is removed; `govulncheck` still checks each pull request.
 - The integration tests skip on Windows, where the runners of GitHub have no
   Linux containers. `TESTDB_REQUIRE_DOCKER=1` runs them.
+- The workflow Weekly is now Full tests, and Weekly Security is now Security.
 
 ## [v0.1.0] - 2026-12-28
 
