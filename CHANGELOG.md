@@ -16,5 +16,5 @@ with the section names of Conventional Changelog. The project follows
 - Add package `memory`, the driver that keeps the messages in the process.
 - Add package `redis`, the driver for Redis and Valkey.
 - Add package `driver`, which selects the driver by the scheme of a URL:
-  `redis://` or `rediss://`.
+  `redis://`, `rediss://` or `unix://`.
 - Add package `queuetest`, the checks that every driver passes.

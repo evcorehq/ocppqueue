@@ -31,13 +31,14 @@ func TestOpenUnknownScheme(t *testing.T) {
 	}
 }
 
-// TestOpenRedis: both schemes select the Redis driver, in any case. No server
+// TestOpenRedis: each scheme selects the Redis driver, in any case. No server
 // listens on the port.
 func TestOpenRedis(t *testing.T) {
 	t.Parallel()
 
 	for _, address := range []string{
 		"redis://127.0.0.1:1", "rediss://127.0.0.1:1", "REDIS://127.0.0.1:1",
+		"unix:///no/queue.sock",
 	} {
 		t.Run(address, func(t *testing.T) {
 			t.Parallel()
