@@ -8,6 +8,13 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+### Build System
+
+- CI and the Weekly workflow run the tests on the latest stable Go only. The
+  other CI jobs still compile the module with the minimum version in `go.mod`.
+- The integration tests skip on Windows, where the runners of GitHub have no
+  Linux containers. `TESTDB_REQUIRE_DOCKER=1` runs them.
+
 ## [v0.1.0] - 2026-12-28
 
 The first release. The API can change in any version before v1.0.0.
@@ -22,10 +29,3 @@ The first release. The API can change in any version before v1.0.0.
 - Add package `driver`, which selects the driver by the scheme of a URL:
   `redis://`, `rediss://` or `unix://`.
 - Add package `queuetest`, the checks that every driver passes.
-
-### Build System
-
-- CI and the Weekly workflow run the tests on the latest stable Go only. The
-  other CI jobs still compile the module with the minimum version in `go.mod`.
-- The integration tests skip on Windows, where the runners of GitHub have no
-  Linux containers. `TESTDB_REQUIRE_DOCKER=1` runs them.
