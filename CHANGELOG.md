@@ -14,4 +14,7 @@ with the section names of Conventional Changelog. The project follows
   `Queue`, `Message` and `Delivery`. It has four operations, Publish, Receive,
   Ack and Release, so that many queue servers can implement it.
 - Add package `memory`, the driver that keeps the messages in the process.
+- Add package `redis`, the driver for Redis and Valkey.
+- Add package `driver`, which selects the driver by the scheme of a URL:
+  `redis://` or `rediss://`.
 - Add package `queuetest`, the checks that every driver passes.

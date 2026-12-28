@@ -71,8 +71,11 @@ linters:
           # names it with its reason.
           allow:
             - $gostd
-            # ocppqueue imports only the standard library.
             - github.com/evcorehq/ocppqueue
+            # The client of the Redis and Valkey driver.
+            - github.com/redis/go-redis/v9
+            # Starts the queue servers of the integration tests.
+            - github.com/testcontainers/testcontainers-go
   exclusions:
     # Generated code (sqlc, buf, protoc) is not linted.
     generated: lax

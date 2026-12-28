@@ -14,6 +14,8 @@ is ADR 0043 of [evcorehq/ocpp](https://github.com/evcorehq/ocpp/tree/main/docs/a
 | --- | --- |
 | `ocppqueue` | The port: `Queue`, `Message`, `Delivery` and the errors |
 | `memory` | The driver that keeps the messages in the process |
+| `redis` | The driver for Redis and Valkey. Its steps are Lua scripts beside the code |
+| `driver` | Selects the driver by the scheme of a URL |
 | `queuetest` | The checks that every driver passes |
 | `internal/port` | What the drivers of this module share |
 
