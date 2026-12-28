@@ -1,0 +1,17 @@
+# Changelog
+
+All notable changes to this project are listed in this file.
+
+The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+with the section names of Conventional Changelog. The project follows
+[Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [Unreleased]
+
+### Features
+
+- Add the port of the queue between the OCPP gateway and the OCPP core:
+  `Queue`, `Message` and `Delivery`. It has four operations, Publish, Receive,
+  Ack and Release, so that many queue servers can implement it.
+- Add package `memory`, the driver that keeps the messages in the process.
+- Add package `queuetest`, the checks that every driver passes.
