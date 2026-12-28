@@ -4,6 +4,7 @@ package driver_test
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/evcorehq/ocppqueue/driver"
@@ -26,4 +27,16 @@ func ExampleOpen() {
 	if err != nil {
 		fmt.Println(err)
 	}
+}
+
+// Find a wrong setting at the start of the program.
+func ExampleErrUnknownScheme() {
+	_, err := driver.Open(context.Background(), "amqp://localhost:5672")
+
+	fmt.Println(errors.Is(err, driver.ErrUnknownScheme))
+	fmt.Println(err)
+
+	// Output:
+	// true
+	// open the queue: unknown queue scheme, use redis://, rediss:// or unix://
 }

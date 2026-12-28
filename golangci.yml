@@ -104,10 +104,12 @@ linters:
       - path: example.*_test\.go
         linters:
           - revive
-        text: "add-constant: string literal|cognitive-complexity"
+        text: "add-constant|cognitive-complexity"
       - path: example.*_test\.go
         linters:
+          - exhaustruct_v5
           - funlen
+          - goconst
 
 output:
   formats:

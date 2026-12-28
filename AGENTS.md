@@ -120,5 +120,9 @@ The `Makefile` is the same in every Go repository of the engine.
   Mark a breaking change with `type!:` or a `BREAKING CHANGE:` footer.
 - **No AI attribution** in commits, pull requests, issues, reviews or code
   comments.
+- **Every package folder has a `README.md`.** It says what the package is for,
+  how to use it, how it works and which file holds what. The godoc is the
+  reference: the README links to it and does not repeat it. Each exported type
+  that a caller starts from has a runnable `Example`.
 - **Plain language** (ISO 24495-1) in docs, godoc and error text: lead with
   the point, short sentences, active voice.
