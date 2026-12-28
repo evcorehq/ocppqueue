@@ -6,6 +6,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"sync"
 
 	"github.com/evcorehq/ocppqueue"
 	"github.com/evcorehq/ocppqueue/memory"
@@ -72,4 +73,61 @@ func ExampleErrInvalidMessage() {
 	// Output:
 	// true
 	// memory publish: invalid queue message: empty key
+}
+
+// Two workers share the destination "core". The messages of one station stay in
+// order, because a worker gets the next one only after the Ack of the one
+// before.
+func ExampleQueue() {
+	broker := memory.NewBroker()
+	ctx, stop := context.WithCancel(context.Background())
+	frames := []string{"BootNotification", "StatusNotification", "Heartbeat"}
+
+	var (
+		queue   ocppqueue.Queue = broker.Open()
+		handled                 = make(chan string)
+		workers sync.WaitGroup
+	)
+
+	for _, frame := range frames {
+		err := queue.Publish(ctx, "core", ocppqueue.Message{
+			Key: "default/cs001", Body: []byte(frame),
+		})
+		if err != nil {
+			fmt.Println(err)
+		}
+	}
+
+	for range 2 {
+		workers.Go(func() {
+			for {
+				delivery, err := queue.Receive(ctx, "core")
+				if err != nil {
+					return // ctx ended
+				}
+
+				handled <- string(delivery.Message().Body)
+
+				// The work is done, so Ack it also when ctx has ended.
+				err = delivery.Ack(context.WithoutCancel(ctx))
+				if err != nil {
+					// The message arrives again. The next worker sees the
+					// same ID.
+					fmt.Println(err)
+				}
+			}
+		})
+	}
+
+	for range frames {
+		fmt.Println(<-handled)
+	}
+
+	stop()
+	workers.Wait()
+
+	// Output:
+	// BootNotification
+	// StatusNotification
+	// Heartbeat
 }

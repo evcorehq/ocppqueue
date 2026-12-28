@@ -38,10 +38,10 @@ Every driver keeps the same rules:
 
 | Package | Server |
 | --- | --- |
-| [redis](https://pkg.go.dev/github.com/evcorehq/ocppqueue/redis) | Redis and Valkey. Tested on Redis 8 and Valkey 9 |
-| [memory](https://pkg.go.dev/github.com/evcorehq/ocppqueue/memory) | None: the messages stay in the process. For tests, and for programs that run both sides in one process |
+| [`redis`](redis/README.md) | Redis and Valkey. Tested on Redis 8 and Valkey 9 |
+| [`memory`](memory/README.md) | None: the messages stay in the process. For tests, and for programs that run both sides in one process |
 
-[`driver.Open`](https://pkg.go.dev/github.com/evcorehq/ocppqueue/driver) selects
+[`driver.Open`](driver/README.md) selects
 the driver by the scheme of a URL, so an operator chooses the server with one
 setting: `redis://`, `rediss://` (TLS) or `unix://` (a Unix socket).
 
@@ -50,7 +50,7 @@ that wait. Keep its default `maxmemory-policy noeviction`.
 [ADR 0001](docs/adr/0001-redis-with-scripts.md) says how the driver works.
 
 To write a driver for another server, implement `ocppqueue.Queue` and call
-[`queuetest.Run`](https://pkg.go.dev/github.com/evcorehq/ocppqueue/queuetest) in
+[`queuetest.Run`](queuetest/README.md) in
 its tests. It checks the rules above.
 
 ## Requirements
