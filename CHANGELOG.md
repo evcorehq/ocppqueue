@@ -15,6 +15,8 @@ with the section names of Conventional Changelog. The project follows
 - CI runs the short checks in one job. The Weekly workflow runs on Sundays and on
   `release/` branches, not on each merge to `main`. The Dependency Review
   workflow is removed; `govulncheck` still checks each pull request.
+- The integration tests skip on Windows, where the runners of GitHub have no
+  Linux containers. `TESTDB_REQUIRE_DOCKER=1` runs them.
 
 ## [v0.1.0] - 2026-12-28
 
