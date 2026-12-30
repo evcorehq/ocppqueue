@@ -8,6 +8,8 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+## [v0.1.1] - 2026-12-30
+
 ### Bug Fixes
 
 - redis: `Release` and `Ack` set the end time of the destination. Before, a key
