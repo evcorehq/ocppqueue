@@ -14,6 +14,9 @@ import (
 // inChild makes the test run its body in a program of its own.
 const inChild = "OCPPQUEUE_LOG_CHILD"
 
+// program is the index of the name of this program.
+const program = 0
+
 // closedPort is an address with no server.
 const closedPort = "redis://127.0.0.1:1/0"
 
@@ -33,7 +36,7 @@ func TestOpen_writesNoLog(t *testing.T) {
 
 	//nolint:gosec // The program is this test.
 	child := exec.CommandContext(
-		t.Context(), os.Args[0], "-test.run=^"+t.Name()+"$",
+		t.Context(), os.Args[program], "-test.run=^"+t.Name()+"$",
 	)
 
 	child.Env = append(os.Environ(), inChild+"=1")
