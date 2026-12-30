@@ -35,8 +35,8 @@ Each destination has six keys on the server:
 
 A receiver holds a key with a lease of 15 seconds and renews it every 5 seconds.
 When the receiver dies, the lease ends, and another one gets the same message.
-When a receiver lives but lost the reply, it gives the message back at its next
-poll, one second later.
+When a receiver lives but lost the reply, it tries once each second to give the
+message back, until the server answers.
 [ADR 0001](../docs/adr/0001-redis-with-scripts.md) explains why the driver uses
 no Redis stream.
 

@@ -36,8 +36,9 @@ changes it only with Lua scripts. The server runs a script as one step.
   token of the current receiver. Then the key goes to the end of `ready` when it
   has more messages.
 - A server that stops and goes on can give a message to a Receive that has given
-  up. The driver remembers the token of each such call for one minute, and gives
-  back what it holds once each second.
+  up. The driver remembers the token of each such call for one minute, and tries
+  once each second to give back what it holds. That takes longer while the
+  server does not answer.
 - When a receiver dies, its lease ends. The next Receive puts the key at the
   front of `ready`.
 - A script that makes a key ready also sends a signal over Pub/Sub. A signal can

@@ -24,8 +24,8 @@
 // which the queue renews until the Ack. When the receiver dies, the lease ends
 // and another receiver gets the message. Each step is one script on the server,
 // so no failure leaves a step half done. When a Receive loses its reply, for
-// example because the server did not answer in time, the queue gives the
-// message back at its next poll, one second later.
+// example because the server did not answer in time, the queue tries once each
+// second to give the message back, until the server answers.
 //
 // The server deletes a destination that nobody used for one hour, with its
 // messages. A destination in use keeps every message until its Ack.
@@ -73,6 +73,8 @@ const (
 	// closeLimit bounds Close. It is longer than a call to a server that
 	// answers.
 	closeLimit = 2 * time.Second
+	// closeCalls is how many messages Close gives back at the same time.
+	closeCalls = 16
 	// oneResult is the result of a goroutine that nobody may wait for.
 	oneResult = 1
 	// oneCall is what a call to the server adds to the active ones.
@@ -589,16 +591,33 @@ func (q *Queue) giveAllBack() error {
 
 	q.giveBackLost(ctx)
 
-	var failed error
+	return q.finishAll(ctx, held)
+}
 
-	for _, each := range held {
-		err := q.finish(ctx, each, "")
-		if err != nil && !errors.Is(err, ocppqueue.ErrLost) {
-			failed = errors.Join(failed, err)
-		}
+// finishAll releases the messages, several at a time, so that many of them fit
+// in closeLimit also when each call takes some milliseconds.
+func (q *Queue) finishAll(ctx context.Context, held []*delivery) error {
+	var group sync.WaitGroup
+
+	failed := make([]error, len(held))
+	turns := make(chan struct{}, closeCalls)
+
+	for index, each := range held {
+		turns <- struct{}{}
+
+		group.Go(func() {
+			defer func() { <-turns }()
+
+			err := q.finish(ctx, each, "")
+			if !errors.Is(err, ocppqueue.ErrLost) {
+				failed[index] = err
+			}
+		})
 	}
 
-	return failed
+	group.Wait()
+
+	return errors.Join(failed...)
 }
 
 // listen wakes the receivers: one when the server signals a ready key, and one
