@@ -1,5 +1,5 @@
 -- Takes the oldest message of the first ready key.
--- KEYS: messages, ready, work, holders, counter
+-- KEYS: messages, ready, work, holders, counter, done
 -- ARGV: token of the receiver, lease in milliseconds, milliseconds to keep the
 -- destination
 -- Returns the message and the number of keys that are still ready, or nil.

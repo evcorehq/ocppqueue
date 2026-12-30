@@ -28,6 +28,10 @@ const (
 	shortLease = 600 * time.Millisecond
 	// severalLeases is a time in which a lease would end more than once.
 	severalLeases = 4 * shortLease
+	// pauseTime is how long testHangs stops the server. A call must end within
+	// half of it.
+	pauseTime = 4 * time.Second
+	halves    = 2
 	// requireDocker is the variable that makes a missing Docker a failure, as
 	// in the other repositories of the engine.
 	requireDocker = "TESTDB_REQUIRE_DOCKER"
@@ -36,6 +40,7 @@ const (
 	first  = "first"
 	second = "second"
 
+	ack       = "Ack"
 	ackFailed = "Ack: %v"
 )
 
@@ -51,6 +56,23 @@ func TestValkey(t *testing.T) {
 	testServer(t, "valkey/valkey:9")
 }
 
+// TestOwnServer runs the tests that change the whole server. Each has its own.
+func TestOwnServer(t *testing.T) {
+	t.Parallel()
+
+	for _, image := range []string{"redis:8", "valkey/valkey:9"} {
+		for name, test := range map[string]func(*testing.T, string){
+			"FullMemory": testFullMemory,
+			"Hangs":      testHangs,
+		} {
+			t.Run(name+"/"+image, func(t *testing.T) {
+				t.Parallel()
+				test(t, start(t, image))
+			})
+		}
+	}
+}
+
 func testServer(t *testing.T, image string) {
 	t.Helper()
 
@@ -64,6 +86,8 @@ func testServer(t *testing.T, image string) {
 		"UseKeeps":       testUseKeeps,
 		"LeavesNothing":  testLeavesNothing,
 		"ServerReplies":  testServerReplies,
+		"Signals":        testSignals,
+		"RunsTwice":      testRunsTwice,
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -162,6 +186,15 @@ func kill(t *testing.T, queue *Queue) {
 	err := queue.Close()
 	if err != nil {
 		t.Errorf("Close: %v", err)
+	}
+}
+
+// noError ends the test when a step failed.
+func noError(t *testing.T, step string, err error) {
+	t.Helper()
+
+	if err != nil {
+		t.Fatalf("%s: %v", step, err)
 	}
 }
 
@@ -312,8 +345,8 @@ func testUseKeeps(t *testing.T, address string) {
 	}
 }
 
-// testLeavesNothing: after the last Ack only the counter is left, and it has an
-// end time.
+// testLeavesNothing: after the last Ack only the counter and the last steps are
+// left, and they have an end time.
 func testLeavesNothing(t *testing.T, address string) {
 	t.Helper()
 
@@ -322,20 +355,176 @@ func testLeavesNothing(t *testing.T, address string) {
 
 	publish(t, queue, name, "only")
 
-	err := receive(t, queue, name, waitTime).Ack(t.Context())
-	if err != nil {
-		t.Fatalf(ackFailed, err)
+	noError(t, "Release",
+		receive(t, queue, name, waitTime).Release(t.Context()))
+	checkEndTimes(t, queue, name)
+
+	noError(t, ack, receive(t, queue, name, waitTime).Ack(t.Context()))
+	checkEndTimes(t, queue, name)
+
+	left, err := queue.client.Exists(t.Context(), keysOf(name)...).Result()
+	noError(t, "Exists", err)
+
+	const counterAndDone = 2
+	if left != counterAndDone {
+		t.Errorf("%d keys are left", left)
 	}
+}
+
+// checkEndTimes: every key of the destination that exists has an end time, so
+// the server deletes them together.
+func checkEndTimes(t *testing.T, queue *Queue, name string) {
+	t.Helper()
+
+	// The server answers this for a key without an end time.
+	const forEver = -1
 
 	for _, each := range keysOf(name) {
 		left, err := queue.client.TTL(t.Context(), each).Result()
-		if err != nil {
-			t.Fatalf("TTL: %v", err)
-		}
+		noError(t, "TTL", err)
 
-		isCounter := strings.HasSuffix(each, ":counter")
-		if isCounter != (left > none) {
-			t.Errorf("%s has %v left", each, left)
+		if left == forEver {
+			t.Errorf("%s has no end time", each)
+		}
+	}
+}
+
+// testSignals: a waiting receiver gets a message without a poll, after a
+// Publish, a Release and an Ack.
+func testSignals(t *testing.T, address string) {
+	t.Helper()
+
+	times := usual()
+	times.poll = keepTime
+	sender := connect(t, address, times)
+	receiver, other := connect(t, address, times), connect(t, address, times)
+	name := t.Name()
+
+	// Both queues listen to the signals of the destination from here on.
+	if receive(t, receiver, name, quietTime) != nil ||
+		receive(t, other, name, quietTime) != nil {
+		t.Fatal("got a message from an empty destination")
+	}
+
+	time.AfterFunc(quietTime, func() { publish(t, sender, name, first) })
+
+	published := mustReceive(t, receiver, name)
+
+	time.AfterFunc(quietTime, func() { _ = published.Release(t.Context()) })
+
+	released := mustReceive(t, other, name)
+
+	publish(t, sender, name, second)
+	time.AfterFunc(quietTime, func() { _ = released.Ack(t.Context()) })
+
+	noError(t, ack, mustReceive(t, receiver, name).Ack(t.Context()))
+}
+
+// mustReceive takes the next message and ends the test when none arrives.
+//
+//nolint:ireturn // The port hands out an ocppqueue.Delivery.
+func mustReceive(
+	t *testing.T,
+	queue *Queue,
+	from string,
+) ocppqueue.Delivery {
+	t.Helper()
+
+	delivery := receive(t, queue, from, waitTime)
+	if delivery == nil {
+		t.Fatal("no message arrived")
+	}
+
+	return delivery
+}
+
+// testRunsTwice: the client sends a script again when it lost the reply. The
+// second run changes nothing and gives the same answer.
+func testRunsTwice(t *testing.T, address string) {
+	t.Helper()
+
+	queue := connect(t, address, usual())
+	name := t.Name()
+	store := func() error {
+		return queue.scripts.publish.Run(
+			t.Context(), queue.client, keysOf(name), encodeKey(key), "ID",
+			first, keepTime.Milliseconds(), channelOf(name),
+			doneTime.Milliseconds(),
+		).Err()
+	}
+
+	noError(t, "publish.lua", store())
+	noError(t, "publish.lua again", store())
+
+	held, isOurs := receive(t, queue, name, waitTime).(*delivery)
+	if !isOurs {
+		t.Fatal("got no message")
+	}
+
+	number := held.message.number
+
+	noError(t, "finish.lua", queue.finish(t.Context(), held, number))
+	noError(t, "finish.lua again", queue.finish(t.Context(), held, number))
+
+	if receive(t, queue, name, quietTime) != nil {
+		t.Error("the message was stored twice")
+	}
+}
+
+// testFullMemory: the queue renews its leases also when the memory of the
+// server is full.
+func testFullMemory(t *testing.T, address string) {
+	t.Helper()
+
+	times := timing{lease: shortLease, poll: quietTime, keep: keepTime}
+	alive := connect(t, address, times)
+
+	publish(t, alive, key, first)
+
+	held := receive(t, alive, key, waitTime)
+
+	noError(t, "ConfigSet", alive.client.ConfigSet(
+		t.Context(), "maxmemory", "1",
+	).Err())
+
+	other := connect(t, address, times)
+	if receive(t, other, key, severalLeases) != nil {
+		t.Error("another receiver got a message that is in work")
+	}
+
+	noError(t, ack, held.Ack(t.Context()))
+}
+
+// testHangs: when the server does not answer, a call ends with its context.
+func testHangs(t *testing.T, address string) {
+	t.Helper()
+
+	queue := connect(t, address, usual())
+
+	noError(t, "ClientPause", queue.client.ClientPause(
+		t.Context(), pauseTime,
+	).Err())
+
+	for name, call := range map[string]func(context.Context) error{
+		"Publish": func(ctx context.Context) error {
+			return queue.Publish(
+				ctx, key, ocppqueue.Message{Key: key, Body: nil},
+			)
+		},
+		"Receive": func(ctx context.Context) error {
+			_, err := queue.Receive(ctx, key)
+
+			return err
+		},
+	} {
+		ctx, cancel := context.WithTimeout(t.Context(), quietTime)
+		begin := time.Now()
+		err := call(ctx)
+
+		cancel()
+
+		if err == nil || time.Since(begin) > pauseTime/halves {
+			t.Errorf("%s: %v after %v", name, err, time.Since(begin))
 		}
 	}
 }

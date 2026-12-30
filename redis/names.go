@@ -24,6 +24,8 @@ var errStored = errors.New("cannot read the stored message")
 //   - work, a sorted set: the keys with a message in work, by end of lease
 //   - holders, a hash: the token of the receiver of each key in work
 //   - counter: the number of the last message
+//   - done, a sorted set: the messages stored and the work ended in the last
+//     minute, so that a script which runs twice has one effect
 //
 // The braces keep them together on one node of a cluster.
 func keysOf(destination string) []string {
@@ -35,6 +37,7 @@ func keysOf(destination string) []string {
 		prefix + ":work",
 		prefix + ":holders",
 		prefix + ":counter",
+		prefix + ":done",
 	}
 }
 

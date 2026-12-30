@@ -55,8 +55,12 @@ const (
 	pollTime = time.Second
 	// keepTime is how long the server keeps a destination that nobody uses.
 	keepTime = time.Hour
-	// closeTime bounds the calls that give messages back when the context of
-	// the caller has ended.
+	// doneTime is how long the server remembers a stored message and an ended
+	// work. The client sends a script again, for at most half this time, when
+	// it lost the reply.
+	doneTime = time.Minute
+	// closeTime bounds the calls that go on after the context of the caller has
+	// ended, and the work of Close to give the messages back.
 	closeTime = 5 * time.Second
 	// oneCall is what a call to the server adds to the active ones.
 	oneCall = 1
@@ -117,6 +121,10 @@ func openWith(
 	if err != nil {
 		return nil, fmt.Errorf("redis: address: %w", withoutAddress(err))
 	}
+
+	// Without it a call waits for the timeout of the client, 5 seconds or more,
+	// when the server hangs.
+	options.ContextTimeoutEnabled = true
 
 	server := client.NewClient(options)
 
@@ -234,6 +242,57 @@ func (q *Queue) begin() (func(), error) {
 	return q.active.Done, nil
 }
 
+// answer is what a detached call returned.
+type answer[T any] struct {
+	value T
+	err   error
+}
+
+// detach runs call, a call to the server that must end even when ctx does.
+// Otherwise the server could hand out a message that nobody takes. When ctx
+// ends first, the caller returns at once and drop gets the value.
+//
+//nolint:ireturn // T is a type that the caller chooses, not an interface.
+func detach[T any](
+	ctx context.Context,
+	queue *Queue,
+	call func(ctx context.Context) (T, error),
+	drop func(value T),
+) (T, error) {
+	var left T
+
+	done, err := queue.begin()
+	if err != nil {
+		return left, err
+	}
+
+	answers := make(chan answer[T])
+
+	go func() {
+		defer done()
+
+		callCtx, cancel := context.WithTimeout(
+			context.WithoutCancel(ctx), closeTime,
+		)
+		defer cancel()
+
+		value, err := call(callCtx)
+
+		select {
+		case answers <- answer[T]{value: value, err: err}:
+		case <-ctx.Done():
+			drop(value)
+		}
+	}()
+
+	select {
+	case got := <-answers:
+		return got.value, got.err
+	case <-ctx.Done():
+		return left, fmt.Errorf("wait for the server: %w", ctx.Err())
+	}
+}
+
 // store is Publish without the text around its errors.
 func (q *Queue) store(
 	ctx context.Context,
@@ -261,6 +320,7 @@ func (q *Queue) store(
 		ctx, q.client, keysOf(destination),
 		encodeKey(msg.Key), rand.Text(), msg.Body,
 		q.timing.keep.Milliseconds(), channelOf(destination),
+		doneTime.Milliseconds(),
 	).Err()
 	if err != nil {
 		return fmt.Errorf("store the message: %w", err)
@@ -320,18 +380,17 @@ func (q *Queue) wakeOf(
 		return wake, nil
 	}
 
-	done, err := q.begin()
-	if err != nil {
-		return nil, err
-	}
+	return detach(
+		ctx, q,
+		func(ctx context.Context) (chan struct{}, error) {
+			// When this fails, the client subscribes again by itself. Until
+			// then the receivers ask the server at each poll.
+			_ = q.signals.Subscribe(ctx, channel)
 
-	defer done()
-
-	// When this fails, the client subscribes again by itself. Until then the
-	// receivers ask the server at each poll.
-	_ = q.signals.Subscribe(context.WithoutCancel(ctx), channel)
-
-	return wake, nil
+			return wake, nil
+		},
+		func(chan struct{}) {},
+	)
 }
 
 // take asks the server for the next message of destination. It returns nil when
@@ -349,19 +408,30 @@ func (q *Queue) take(
 		return nil, fmt.Errorf("wait for a message: %w", err)
 	}
 
-	done, err := q.begin()
-	if err != nil {
-		return nil, err
-	}
+	return detach(
+		ctx, q,
+		func(ctx context.Context) (*delivery, error) {
+			return q.ask(ctx, destination, wake)
+		},
+		func(taken *delivery) {
+			// The receiver has left, so the message goes to another one.
+			if taken != nil {
+				_ = taken.Release(ctx)
+			}
+		},
+	)
+}
 
-	defer done()
-
+// ask is the call of take.
+func (q *Queue) ask(
+	ctx context.Context,
+	destination string,
+	wake chan struct{},
+) (*delivery, error) {
 	token := rand.Text()
 
-	// The call ends even when ctx does. Otherwise the server could hand out a
-	// message that nobody takes.
 	reply, err := q.scripts.receive.Run(
-		context.WithoutCancel(ctx), q.client, keysOf(destination),
+		ctx, q.client, keysOf(destination),
 		token, q.timing.lease.Milliseconds(), q.timing.keep.Milliseconds(),
 	).Slice()
 	if errors.Is(err, client.Nil) {
@@ -426,7 +496,8 @@ func (q *Queue) finish(
 	kept, err := q.scripts.finish.Run(
 		ctx, q.client, keysOf(ended.destination),
 		encodeKey(ended.message.msg.Key), ended.token, number,
-		channelOf(ended.destination),
+		channelOf(ended.destination), q.timing.keep.Milliseconds(),
+		doneTime.Milliseconds(),
 	).Bool()
 	if err != nil {
 		return fmt.Errorf("end the work: %w", err)
@@ -466,10 +537,13 @@ func (q *Queue) giveAllBack() error {
 	clear(q.held)
 	q.mu.Unlock()
 
+	ctx, cancel := context.WithTimeout(context.Background(), closeTime)
+	defer cancel()
+
 	var failed error
 
 	for _, each := range held {
-		err := q.giveBack(context.Background(), each)
+		err := q.finish(ctx, each, "")
 		if err != nil && !errors.Is(err, ocppqueue.ErrLost) {
 			failed = errors.Join(failed, err)
 		}

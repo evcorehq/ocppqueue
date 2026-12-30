@@ -8,6 +8,20 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+### Bug Fixes
+
+- redis: `Release` and `Ack` set the end time of the destination. Before, a key
+  could stay on the server for ever, and later two receivers could hold one
+  message.
+- redis: the queue renews its leases also when the memory of the server is full.
+  Before, a second receiver got a message that was still in work.
+- redis: a script that the client sends again after a lost reply has one effect.
+  Before, one `Publish` could store two messages, and an `Ack` that removed its
+  message could return `ErrLost`.
+- redis: `Publish` and `Receive` return at the deadline of their context when
+  the server hangs, and `Close` gives the messages back within 5 seconds in
+  total.
+
 ### Build System
 
 - `scripts/release.sh` stops when the Full tests workflow did not pass for the
