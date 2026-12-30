@@ -17,7 +17,7 @@ the streams change hands.
 
 ## Decision
 
-The driver keeps its own state for each destination, in five Redis keys, and
+The driver keeps its own state for each destination, in six Redis keys, and
 changes it only with Lua scripts. The server runs a script as one step.
 
 | Redis key | Type | Holds |
@@ -35,6 +35,9 @@ changes it only with Lua scripts. The server runs a script as one step.
 - **Ack** removes the message, and **Release** keeps it. Both work only with the
   token of the current receiver. Then the key goes to the end of `ready` when it
   has more messages.
+- A server that stops and goes on can give a message to a Receive that has given
+  up. The driver remembers the token of each such call for one minute, and gives
+  back what it holds once each second.
 - When a receiver dies, its lease ends. The next Receive puts the key at the
   front of `ready`.
 - A script that makes a key ready also sends a signal over Pub/Sub. A signal can

@@ -8,6 +8,16 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+### Bug Fixes
+
+- Redis driver: when the server stops and goes on, a message that it gave to a
+  Receive that had given up arrives again after one second. Before, it waited
+  for the end of the lease, 15 seconds.
+- Redis driver: `Close` ends after 2 seconds when the server does not answer. It
+  could take 10 seconds.
+- Redis driver: `redis.Open` turns off the log of the client go-redis, which
+  wrote plain text to standard error.
+
 ### Build System
 
 - CI keeps the Go modules and the compiled code between runs, and skips its jobs

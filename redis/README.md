@@ -35,6 +35,8 @@ Each destination has six keys on the server:
 
 A receiver holds a key with a lease of 15 seconds and renews it every 5 seconds.
 When the receiver dies, the lease ends, and another one gets the same message.
+When a receiver lives but lost the reply, it gives the message back at its next
+poll, one second later.
 [ADR 0001](../docs/adr/0001-redis-with-scripts.md) explains why the driver uses
 no Redis stream.
 
@@ -54,9 +56,10 @@ The keys are in hexadecimal.
 | --- | --- |
 | `redis.go` | `Open`, `Publish`, `Receive`, `Close`, and the renewal of the leases |
 | `delivery.go` | `Ack` and `Release` |
+| `lost.go` | Gives back what the calls that lost their reply still hold |
 | `names.go` | The names of the keys on the server and the form of a stored message |
 | `scripts.go` | Loads the scripts |
-| `publish.lua`, `receive.lua`, `renew.lua`, `finish.lua` | One script for each step. The server runs a script whole, so no failure leaves a step half done |
+| `publish.lua`, `receive.lua`, `renew.lua`, `finish.lua`, `giveback.lua` | One script for each step. The server runs a script whole, so no failure leaves a step half done |
 
 ## Tests
 
