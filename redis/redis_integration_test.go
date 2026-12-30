@@ -7,6 +7,7 @@ import (
 	"errors"
 	"os"
 	"os/exec"
+	"reflect"
 	"runtime"
 	"strconv"
 	"strings"
@@ -97,6 +98,7 @@ func testServer(t *testing.T, image string) {
 		"Signals":        testSignals,
 		"RunsTwice":      testRunsTwice,
 		"LostReceive":    testLostReceive,
+		"LostReply":      testLostReply,
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -538,6 +540,35 @@ func testLostReceive(t *testing.T, address string) {
 
 	noError(t, ack, mustReceive(t, queue, name).Ack(t.Context()))
 	checkEndTimes(t, queue, name)
+}
+
+// testLostReply: the client lost the reply of a Receive and sent the script
+// again. It gets the same message, not the next one, so no station waits.
+func testLostReply(t *testing.T, address string) {
+	t.Helper()
+
+	const token = "again"
+
+	queue := connect(t, address, usual())
+	name := t.Name()
+
+	publish(t, queue, name, first)
+	publish(t, queue, name, second)
+
+	receive := func() []any {
+		reply, err := queue.scripts.receive.Run(
+			t.Context(), queue.client, keysOf(name), token,
+			leaseTime.Milliseconds(), keepTime.Milliseconds(),
+		).Slice()
+		noError(t, "receive.lua", err)
+
+		return reply
+	}
+
+	before, after := receive(), receive()
+	if !reflect.DeepEqual(before, after) {
+		t.Errorf("the second reply is %q, want %q", after, before)
+	}
 }
 
 // testStalls: the server stops and goes on, as after a slow disk. Its buffer
