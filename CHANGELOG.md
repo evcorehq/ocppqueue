@@ -11,15 +11,18 @@ with the section names of Conventional Changelog. The project follows
 ### Bug Fixes
 
 - Redis driver: when the server stops and goes on, a message that it gave to a
-  Receive that had given up arrives again after one second. Before, it waited
-  for the end of the lease, 15 seconds.
+  Receive that had given up arrives again soon after the server answers: the
+  driver tries to give it back once each second. Before, it waited for the end
+  of the lease, 15 seconds.
 - Redis driver: `Close` ends after 2 seconds when the server does not answer. It
-  could take 10 seconds.
+  could take 10 seconds. It gives back the messages in work side by side, so
+  many of them fit in that time.
 - Redis driver: `redis.Open` turns off the log of the client go-redis, which
   wrote plain text to standard error.
-- Redis driver: when the client lost the reply of a Receive and asked again, it
-  could get another message, and the first one waited for the end of the lease,
-  15 seconds. It now gets the same message.
+- Redis driver: when the client lost the reply of a script inside one Receive
+  and sent the script again, it could get another message, and the first one
+  waited for the end of the lease, 15 seconds. The script now returns the same
+  message. A new call of Receive still takes the next message that is ready.
 
 ### Build System
 

@@ -16,6 +16,7 @@ import (
 
 	"github.com/evcorehq/ocppqueue"
 	"github.com/evcorehq/ocppqueue/queuetest"
+	client "github.com/redis/go-redis/v9"
 	"github.com/testcontainers/testcontainers-go"
 	"github.com/testcontainers/testcontainers-go/wait"
 )
@@ -45,6 +46,7 @@ const (
 	core   = "core"
 
 	ack       = "Ack"
+	published = "Publish"
 	ackFailed = "Ack: %v"
 )
 
@@ -94,6 +96,7 @@ func testServer(t *testing.T, image string) {
 		"Expires":        testExpires,
 		"UseKeeps":       testUseKeeps,
 		"LeavesNothing":  testLeavesNothing,
+		"ClosesMany":     testClosesMany,
 		"ServerReplies":  testServerReplies,
 		"Signals":        testSignals,
 		"RunsTwice":      testRunsTwice,
@@ -682,7 +685,7 @@ func testHangs(t *testing.T, address string) {
 	).Err())
 
 	for name, call := range map[string]func(context.Context) error{
-		"Publish": func(ctx context.Context) error {
+		published: func(ctx context.Context) error {
 			return queue.Publish(
 				ctx, key, ocppqueue.Message{Key: key, Body: nil},
 			)
@@ -712,6 +715,62 @@ func testHangs(t *testing.T, address string) {
 	}
 }
 
+// slowNet makes each call to the server take some time, as a distant network
+// does.
+type slowNet struct {
+	delay time.Duration
+}
+
+func (slowNet) DialHook(next client.DialHook) client.DialHook { return next }
+
+func (s slowNet) ProcessHook(next client.ProcessHook) client.ProcessHook {
+	return func(ctx context.Context, command client.Cmder) error {
+		time.Sleep(s.delay)
+
+		return next(ctx, command)
+	}
+}
+
+func (slowNet) ProcessPipelineHook(
+	next client.ProcessPipelineHook,
+) client.ProcessPipelineHook {
+	return next
+}
+
+// testClosesMany: Close gives back every message in work, also when one call
+// after the other would take longer than closeLimit.
+func testClosesMany(t *testing.T, address string) {
+	t.Helper()
+
+	const (
+		delay    = 10 * time.Millisecond
+		messages = int(closeLimit/delay) + 1
+	)
+
+	queue, err := openWith(t.Context(), address, usual())
+	noError(t, "open", err)
+
+	name := t.Name()
+
+	for index := range messages {
+		noError(t, published, queue.Publish(t.Context(), name,
+			ocppqueue.Message{Key: strconv.Itoa(index), Body: nil},
+		))
+		receive(t, queue, name, waitTime)
+	}
+
+	queue.client.AddHook(slowNet{delay: delay})
+	noError(t, "Close", queue.Close())
+
+	other := connect(t, address, usual())
+
+	for range messages {
+		if receive(t, other, name, waitTime) == nil {
+			t.Fatal("a message did not come back")
+		}
+	}
+}
+
 // testServerReplies: errors of the server and of the address reach the caller.
 func testServerReplies(t *testing.T, address string) {
 	t.Helper()
@@ -734,7 +793,7 @@ func testServerReplies(t *testing.T, address string) {
 	_, receiveErr := queue.Receive(t.Context(), name)
 
 	for operation, err := range map[string]error{
-		"Publish": queue.Publish(
+		published: queue.Publish(
 			t.Context(), name, ocppqueue.Message{Key: key, Body: nil},
 		),
 		"Receive": receiveErr,
