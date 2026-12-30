@@ -17,6 +17,9 @@ with the section names of Conventional Changelog. The project follows
   could take 10 seconds.
 - Redis driver: `redis.Open` turns off the log of the client go-redis, which
   wrote plain text to standard error.
+- Redis driver: when the client lost the reply of a Receive and asked again, it
+  could get another message, and the first one waited for the end of the lease,
+  15 seconds. It now gets the same message.
 
 ### Build System
 
