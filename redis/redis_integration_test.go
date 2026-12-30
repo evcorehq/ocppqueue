@@ -6,7 +6,9 @@ import (
 	"context"
 	"errors"
 	"os"
+	"os/exec"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -39,6 +41,7 @@ const (
 	key    = "default/cp-1"
 	first  = "first"
 	second = "second"
+	core   = "core"
 
 	ack       = "Ack"
 	ackFailed = "Ack: %v"
@@ -61,6 +64,11 @@ func TestOwnServer(t *testing.T) {
 	t.Parallel()
 
 	for _, image := range []string{"redis:8", "valkey/valkey:9"} {
+		t.Run("Stalls/"+image, func(t *testing.T) {
+			t.Parallel()
+			testStalls(t, image)
+		})
+
 		for name, test := range map[string]func(*testing.T, string){
 			"FullMemory": testFullMemory,
 			"Hangs":      testHangs,
@@ -88,6 +96,7 @@ func testServer(t *testing.T, image string) {
 		"ServerReplies":  testServerReplies,
 		"Signals":        testSignals,
 		"RunsTwice":      testRunsTwice,
+		"LostReceive":    testLostReceive,
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -123,6 +132,20 @@ func skipWithoutDocker(t *testing.T) {
 func start(t *testing.T, image string) string {
 	t.Helper()
 
+	_, address := startServer(t, image)
+
+	return address
+}
+
+// startServer runs a server and returns it with its address.
+//
+//nolint:ireturn // testcontainers has no other type for a stopped start.
+func startServer(
+	t *testing.T,
+	image string,
+) (testcontainers.Container, string) {
+	t.Helper()
+
 	if os.Getenv(requireDocker) == "" {
 		skipWithoutDocker(t)
 	}
@@ -149,7 +172,7 @@ func start(t *testing.T, image string) string {
 		t.Fatalf("address of %s: %v", image, err)
 	}
 
-	return address
+	return server, address
 }
 
 func usual() timing {
@@ -495,11 +518,133 @@ func testFullMemory(t *testing.T, address string) {
 	noError(t, ack, held.Ack(t.Context()))
 }
 
-// testHangs: when the server does not answer, a call ends with its context.
+// testLostReceive: the server gave a message to a Receive that has given up. No
+// receiver died, so the message arrives again before its lease ends.
+func testLostReceive(t *testing.T, address string) {
+	t.Helper()
+
+	const token = "lost"
+
+	queue := connect(t, address, usual())
+	name := t.Name()
+
+	publish(t, queue, name, first)
+	queue.lose(name, token)
+
+	noError(t, "receive.lua", queue.scripts.receive.Run(
+		t.Context(), queue.client, keysOf(name), token,
+		leaseTime.Milliseconds(), keepTime.Milliseconds(),
+	).Err())
+
+	noError(t, ack, mustReceive(t, queue, name).Ack(t.Context()))
+	checkEndTimes(t, queue, name)
+}
+
+// testStalls: the server stops and goes on, as after a slow disk. Its buffer
+// still holds the commands of the calls that gave up. Every message arrives
+// soon after, because no receiver died.
+func testStalls(t *testing.T, image string) {
+	t.Helper()
+
+	const (
+		stations = 8
+		stall    = 8 * time.Second
+		soon     = 5 * time.Second
+	)
+
+	server, address := startServer(t, image)
+	sender, reader := connect(t, address, usual()), connect(t, address, usual())
+	arrived := make(chan string, stations)
+
+	for range stations {
+		go receiveAll(t, reader, arrived)
+	}
+
+	// A round before the pause, so that the connections are open.
+	for number := range stations {
+		go publishAgain(t, sender, strconv.Itoa(number))
+	}
+
+	for range stations {
+		<-arrived
+	}
+
+	docker(t, "pause", server)
+
+	for number := range stations {
+		go publishAgain(t, sender, strconv.Itoa(number))
+	}
+
+	time.Sleep(stall)
+	docker(t, "unpause", server)
+
+	limit := time.After(soon)
+	waiting := map[string]struct{}{}
+
+	for len(waiting) < stations {
+		select {
+		case station := <-arrived:
+			waiting[station] = struct{}{}
+		case <-limit:
+			t.Fatalf("%d of %d messages arrived", len(waiting), stations)
+		}
+	}
+}
+
+// docker runs docker pause or docker unpause on the container.
+func docker(t *testing.T, verb string, server testcontainers.Container) {
+	t.Helper()
+
+	//nolint:gosec // The test names the command.
+	out, err := exec.CommandContext(
+		t.Context(), "docker", verb, server.GetContainerID(),
+	).CombinedOutput()
+	if err != nil {
+		t.Fatalf("docker %s: %v: %s", verb, err, out)
+	}
+}
+
+// receiveAll sends the key of each message to arrived until the test ends.
+func receiveAll(t *testing.T, queue *Queue, arrived chan<- string) {
+	t.Helper()
+
+	for t.Context().Err() == nil {
+		delivery, err := queue.Receive(t.Context(), core)
+		if err != nil {
+			time.Sleep(quietTime)
+
+			continue
+		}
+
+		_ = delivery.Ack(t.Context())
+
+		arrived <- delivery.Message().Key
+	}
+}
+
+// publishAgain sends one message for station, again after an error.
+func publishAgain(t *testing.T, queue *Queue, station string) {
+	t.Helper()
+
+	for t.Context().Err() == nil {
+		err := queue.Publish(
+			t.Context(), core, ocppqueue.Message{Key: station, Body: nil},
+		)
+		if err == nil {
+			return
+		}
+
+		time.Sleep(quietTime)
+	}
+}
+
+// testHangs: when the server does not answer, a call ends with its context, and
+// Close ends too.
 func testHangs(t *testing.T, address string) {
 	t.Helper()
 
-	queue := connect(t, address, usual())
+	queue, err := openWith(t.Context(), address, usual())
+	noError(t, "open", err)
 
 	noError(t, "ClientPause", queue.client.ClientPause(
 		t.Context(), pauseTime,
@@ -526,6 +671,13 @@ func testHangs(t *testing.T, address string) {
 		if err == nil || time.Since(begin) > pauseTime/halves {
 			t.Errorf("%s: %v after %v", name, err, time.Since(begin))
 		}
+	}
+
+	begin := time.Now()
+
+	err = queue.Close()
+	if !errors.Is(err, errSilent) || time.Since(begin) > pauseTime {
+		t.Errorf("Close: %v after %v", err, time.Since(begin))
 	}
 }
 

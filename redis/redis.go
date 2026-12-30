@@ -23,10 +23,17 @@
 // a key that has none in work, and holds the key with a lease of 15 seconds,
 // which the queue renews until the Ack. When the receiver dies, the lease ends
 // and another receiver gets the message. Each step is one script on the server,
-// so no failure leaves a step half done.
+// so no failure leaves a step half done. When a Receive loses its reply, for
+// example because the server did not answer in time, the queue gives the
+// message back at its next poll, one second later.
 //
 // The server deletes a destination that nobody used for one hour, with its
 // messages. A destination in use keeps every message until its Ack.
+//
+// # Log of the client
+//
+// Every error reaches the caller. [Open] turns off the log of the client
+// go-redis, which writes plain text to standard error, for the whole program.
 package redis
 
 import (
@@ -41,6 +48,7 @@ import (
 	"github.com/evcorehq/ocppqueue"
 	"github.com/evcorehq/ocppqueue/internal/port"
 	client "github.com/redis/go-redis/v9"
+	"github.com/redis/go-redis/v9/logging"
 )
 
 const (
@@ -60,8 +68,13 @@ const (
 	// it lost the reply.
 	doneTime = time.Minute
 	// closeTime bounds the calls that go on after the context of the caller has
-	// ended, and the work of Close to give the messages back.
+	// ended.
 	closeTime = 5 * time.Second
+	// closeLimit bounds Close. It is longer than a call to a server that
+	// answers.
+	closeLimit = 2 * time.Second
+	// oneResult is the result of a goroutine that nobody may wait for.
+	oneResult = 1
 	// oneCall is what a call to the server adds to the active ones.
 	oneCall = 1
 	// oneSignal is how many signals wait for the receivers of a destination.
@@ -77,6 +90,9 @@ const (
 	fields
 )
 
+// errSilent reports a server that does not answer.
+var errSilent = errors.New("the server does not answer")
+
 // timing holds the times that the tests shorten.
 type timing struct {
 	lease, poll, keep time.Duration
@@ -89,6 +105,8 @@ type Queue struct {
 	signals *client.PubSub
 	// held holds the deliveries in work, whose lease the queue renews.
 	held map[*delivery]struct{}
+	// lost holds the calls that lost the reply of the server, by token.
+	lost map[string]lostWork
 	// wakes holds one channel for each destination that this queue reads. A
 	// value in it wakes one receiver.
 	wakes map[string]chan struct{}
@@ -99,7 +117,8 @@ type Queue struct {
 	// loops counts the goroutines of the queue, and active the calls that talk
 	// to the server.
 	loops, active sync.WaitGroup
-	// mu guards held, wakes, closed and the ended field of the deliveries.
+	// mu guards held, lost, wakes, closed and the ended field of the
+	// deliveries.
 	mu     sync.Mutex
 	closed bool
 }
@@ -126,6 +145,9 @@ func openWith(
 	// when the server hangs.
 	options.ContextTimeoutEnabled = true
 
+	// The program that uses the queue owns standard error.
+	logging.Disable()
+
 	server := client.NewClient(options)
 
 	err = server.Ping(ctx).Err()
@@ -139,6 +161,7 @@ func openWith(
 		client:  server,
 		signals: server.Subscribe(ctx),
 		held:    map[*delivery]struct{}{},
+		lost:    map[string]lostWork{},
 		wakes:   map[string]chan struct{}{},
 		done:    make(chan struct{}),
 		scripts: newScripts(),
@@ -151,6 +174,7 @@ func openWith(
 
 	queue.loops.Go(queue.listen)
 	queue.loops.Go(queue.renew)
+	queue.loops.Go(queue.recoverLost)
 
 	return queue, nil
 }
@@ -196,7 +220,9 @@ func (q *Queue) Receive(
 }
 
 // Close gives back the messages in work and ends the connection. See
-// [ocppqueue.Queue].
+// [ocppqueue.Queue]. When the server does not answer, Close ends after 2
+// seconds with an error. The messages in work then arrive again when their
+// lease ends.
 func (q *Queue) Close() error {
 	q.mu.Lock()
 
@@ -210,21 +236,35 @@ func (q *Queue) Close() error {
 	close(q.done)
 	q.mu.Unlock()
 
-	// No new call starts, so held no longer grows.
-	q.active.Wait()
+	left := make(chan error, oneResult)
 
-	err := errors.Join(
-		q.giveAllBack(), q.signals.Close(),
-	)
+	go func() { left <- q.leave() }()
 
-	q.loops.Wait()
+	var err error
 
-	err = errors.Join(err, q.client.Close())
+	select {
+	case err = <-left:
+	case <-time.After(closeLimit):
+		err = errors.Join(errSilent, q.client.Close())
+	}
+
 	if err != nil {
 		return fmt.Errorf("redis close: %w", err)
 	}
 
 	return nil
+}
+
+// leave is Close without its limit.
+func (q *Queue) leave() error {
+	// No new call starts, so held no longer grows.
+	q.active.Wait()
+
+	err := errors.Join(q.giveAllBack(), q.signals.Close())
+
+	q.loops.Wait()
+
+	return errors.Join(err, q.client.Close())
 }
 
 // begin counts one more call to the server. The caller calls done when it
@@ -439,6 +479,8 @@ func (q *Queue) ask(
 	}
 
 	if err != nil {
+		q.lose(destination, token)
+
 		return nil, fmt.Errorf("take a message: %w", err)
 	}
 
@@ -517,7 +559,12 @@ func (q *Queue) giveBack(ctx context.Context, ended *delivery) error {
 	)
 	defer cancel()
 
-	return q.finish(ctx, ended, "")
+	err := q.finish(ctx, ended, "")
+	if err != nil && !errors.Is(err, ocppqueue.ErrLost) {
+		q.lose(ended.destination, ended.token)
+	}
+
+	return err
 }
 
 // giveAllBack releases every message in work, for Close.
@@ -539,6 +586,8 @@ func (q *Queue) giveAllBack() error {
 
 	ctx, cancel := context.WithTimeout(context.Background(), closeTime)
 	defer cancel()
+
+	q.giveBackLost(ctx)
 
 	var failed error
 
