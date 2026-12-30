@@ -22,7 +22,7 @@ check the two settings.
 
 ## How it works
 
-Each destination has five keys on the server:
+Each destination has six keys on the server:
 
 | Key | Type | Holds |
 | --- | --- | --- |
@@ -31,6 +31,7 @@ Each destination has five keys on the server:
 | `ocppqueue:{destination}:work` | Sorted set | The keys in work, by the end of their lease |
 | `ocppqueue:{destination}:holders` | Hash | Who holds each key in work |
 | `ocppqueue:{destination}:counter` | Number | The number of the last message |
+| `ocppqueue:{destination}:done` | Sorted set | The messages stored and the work ended in the last minute. The client sends a script again when it lost the reply; the second run then changes nothing |
 
 A receiver holds a key with a lease of 15 seconds and renews it every 5 seconds.
 When the receiver dies, the lease ends, and another one gets the same message.
