@@ -48,6 +48,8 @@ const (
 	ack       = "Ack"
 	published = "Publish"
 	ackFailed = "Ack: %v"
+
+	receiveScript = "receive.lua"
 )
 
 // TestRedis runs every test on Redis.
@@ -102,6 +104,7 @@ func testServer(t *testing.T, image string) {
 		"RunsTwice":      testRunsTwice,
 		"LostReceive":    testLostReceive,
 		"LostReply":      testLostReply,
+		"Tokens":         testTokens,
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -536,7 +539,7 @@ func testLostReceive(t *testing.T, address string) {
 	publish(t, queue, name, first)
 	queue.lose(name, token)
 
-	noError(t, "receive.lua", queue.scripts.receive.Run(
+	noError(t, receiveScript, queue.scripts.receive.Run(
 		t.Context(), queue.client, keysOf(name), token,
 		leaseTime.Milliseconds(), keepTime.Milliseconds(),
 	).Err())
@@ -563,7 +566,7 @@ func testLostReply(t *testing.T, address string) {
 			t.Context(), queue.client, keysOf(name), token,
 			leaseTime.Milliseconds(), keepTime.Milliseconds(),
 		).Slice()
-		noError(t, "receive.lua", err)
+		noError(t, receiveScript, err)
 
 		return reply
 	}
@@ -803,4 +806,65 @@ func testServerReplies(t *testing.T, address string) {
 			t.Errorf("%s: got %v, want the error of the server", operation, err)
 		}
 	}
+}
+
+// testTokens: the token of a message is gone when the work on it ends, for
+// each way to end it, and no script reads all the messages in work.
+func testTokens(t *testing.T, address string) {
+	t.Helper()
+
+	times := usual()
+	times.lease = shortLease
+
+	queue := connect(t, address, times)
+	name := t.Name()
+	wantTokens := func(step string, want int64) {
+		t.Helper()
+
+		got, err := queue.client.HLen(t.Context(), tokensOf(name)).Result()
+		noError(t, "HLen", err)
+
+		if got != want {
+			t.Errorf("%s: %d tokens, want %d", step, got, want)
+		}
+	}
+
+	const none, one = 0, 1
+
+	publish(t, queue, name, first)
+
+	held := mustReceive(t, queue, name)
+
+	wantTokens("in work", one)
+	noError(t, "Release", held.Release(t.Context()))
+
+	wantTokens("after Release", none)
+	noError(t, ack, mustReceive(t, queue, name).Ack(t.Context()))
+	wantTokens("after Ack", none)
+
+	// A receiver that died: nobody renews this token.
+	publish(t, queue, name, second)
+	noError(t, receiveScript, queue.scripts.receive.Run(
+		t.Context(), queue.client, keysOf(name), "dead",
+		shortLease.Milliseconds(), keepTime.Milliseconds(),
+	).Err())
+
+	time.Sleep(severalLeases)
+
+	held = mustReceive(t, queue, name)
+
+	wantTokens("after the end of a lease", one)
+	noError(t, ack, held.Ack(t.Context()))
+
+	calls, err := queue.client.Info(t.Context(), "commandstats").Result()
+	noError(t, "Info", err)
+
+	if strings.Contains(calls, "cmdstat_hgetall") {
+		t.Error("a script reads a whole hash")
+	}
+}
+
+// tokensOf returns the name of the last key of keysOf.
+func tokensOf(destination string) string {
+	return channelOf(destination) + ":tokens"
 }

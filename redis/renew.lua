@@ -1,5 +1,5 @@
 -- Renews the lease of every message that a receiver has in work.
--- KEYS: messages, ready, work, holders, counter, done
+-- KEYS: messages, ready, work, holders, counter, done, tokens
 -- ARGV: lease in milliseconds, milliseconds to keep the destination, then a key
 -- and the token of its receiver for each message
 local time = redis.call('TIME')

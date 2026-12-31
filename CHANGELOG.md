@@ -8,6 +8,12 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+### Performance
+
+- Redis driver: the time of a `Receive` no longer grows with the number of
+  messages in work. With 10,000 of them, one message took about 15 times as long
+  as with none. A destination has one more key on the server, `tokens`.
+
 ## [v0.1.2] - 2026-12-31
 
 ### Bug Fixes

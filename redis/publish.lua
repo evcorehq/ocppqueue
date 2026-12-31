@@ -1,5 +1,5 @@
 -- Adds a message at the end of its key.
--- KEYS: messages, ready, work, holders, counter, done
+-- KEYS: messages, ready, work, holders, counter, done, tokens
 -- ARGV: key, message ID, body, milliseconds to keep the destination, channel,
 -- milliseconds to remember the step
 local time = redis.call('TIME')
