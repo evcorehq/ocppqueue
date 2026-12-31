@@ -17,7 +17,7 @@ the streams change hands.
 
 ## Decision
 
-The driver keeps its own state for each destination, in six Redis keys, and
+The driver keeps its own state for each destination, in seven Redis keys, and
 changes it only with Lua scripts. The server runs a script as one step.
 
 | Redis key | Type | Holds |
@@ -28,6 +28,7 @@ changes it only with Lua scripts. The server runs a script as one step.
 | `holders` | Hash | The token of the receiver of each key in work |
 | `counter` | Number | The number of the last message |
 | `done` | Sorted set | The messages stored and the work ended in the last minute, so that a script which runs twice has one effect |
+| `tokens` | Hash | The key in work of each token. It is the reverse of `holders`, so no script reads all holders |
 
 - A key with messages is in `ready` or in `work`, never in both.
 - **Receive** takes the first key of `ready` and gives its oldest message, with a
@@ -43,7 +44,7 @@ changes it only with Lua scripts. The server runs a script as one step.
   front of `ready`.
 - A script that makes a key ready also sends a signal over Pub/Sub. A signal can
   get lost, so the receivers also ask the server once each second.
-- The server deletes the six keys one hour after the last use. A destination in
+- The server deletes the seven keys one hour after the last use. A destination in
   use keeps every message until its Ack.
 
 The driver uses the client

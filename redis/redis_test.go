@@ -84,6 +84,7 @@ func TestKeysOf(t *testing.T) {
 		"ocppqueue:{core}:holders",
 		"ocppqueue:{core}:counter",
 		"ocppqueue:{core}:done",
+		"ocppqueue:{core}:tokens",
 	}
 
 	if !slices.Equal(got, want) {

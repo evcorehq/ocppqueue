@@ -1,5 +1,5 @@
 -- Ends the work on a message: removes it, or leaves it at its place.
--- KEYS: messages, ready, work, holders, counter, done
+-- KEYS: messages, ready, work, holders, counter, done, tokens
 -- ARGV: key, token of the receiver, number of the message to remove or '',
 -- channel, milliseconds to keep the destination, milliseconds to remember the
 -- step
@@ -15,6 +15,7 @@ local time = redis.call('TIME')
 local now = time[1] * 1000 + math.floor(time[2] / 1000)
 
 redis.call('HDEL', KEYS[4], key)
+redis.call('HDEL', KEYS[7], ARGV[2])
 redis.call('ZREM', KEYS[3], key)
 
 if ARGV[3] ~= '' then
