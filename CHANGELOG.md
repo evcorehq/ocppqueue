@@ -8,6 +8,8 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+## [v0.1.2] - 2026-12-31
+
 ### Bug Fixes
 
 - Redis driver: when the server stops and goes on, a message that it gave to a
