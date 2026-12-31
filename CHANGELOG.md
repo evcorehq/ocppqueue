@@ -8,7 +8,7 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
-### Performance
+### Bug Fixes
 
 - Redis driver: the time of a `Receive` no longer grows with the number of
   messages in work. With 10,000 of them, one message took about 15 times as long

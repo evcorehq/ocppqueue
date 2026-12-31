@@ -849,8 +849,6 @@ func testTokens(t *testing.T, address string) {
 		shortLease.Milliseconds(), keepTime.Milliseconds(),
 	).Err())
 
-	time.Sleep(severalLeases)
-
 	held = mustReceive(t, queue, name)
 
 	wantTokens("after the end of a lease", one)
