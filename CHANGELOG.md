@@ -8,6 +8,13 @@ with the section names of Conventional Changelog. The project follows
 
 ## [Unreleased]
 
+### Bug Fixes
+
+- Redis driver: the error of an address that `redis.Open` cannot read no longer
+  shows a part of the password. It did when the password had a `/` or a `?` that
+  was not escaped. The error now names the form of the address, and how to escape
+  the two characters. ([#23](https://github.com/evcorehq/ocppqueue/pull/23))
+
 ### Documentation
 
 - The testing guide names PostgreSQL 16, the oldest version that EVCore supports,

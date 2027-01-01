@@ -23,6 +23,11 @@ func TestOpenErrors(t *testing.T) {
 		"not a URL":    "redis://:secret@local host:6379/0",
 		"wrong scheme": "http://:secret@localhost:6379",
 		"no server":    "redis://:secret@127.0.0.1:1/0",
+		// A / or a ? that is not escaped ends the host before the password does.
+		"slash":               "redis://:secret/x@127.0.0.1:1/0",
+		"slash, rest":         "redis://:/secret@127.0.0.1:1/0",
+		"slash, number":       "redis://:7/secret@127.0.0.1:1/0",
+		"question mark, rest": "redis://ocpp:7?secret@127.0.0.1:1/0",
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
