@@ -28,6 +28,10 @@ func TestOpenErrors(t *testing.T) {
 		"slash, rest":         "redis://:/secret@127.0.0.1:1/0",
 		"slash, number":       "redis://:7/rest@127.0.0.1:1/0",
 		"question mark, rest": "redis://ocpp:7?secret@127.0.0.1:1/0",
+		"number sign":         "redis://ocpp:7#secret@127.0.0.1:1/0",
+		"socket, slash":       "unix://:/secret@/tmp/none.sock",
+		"socket, rest":        "unix://ocpp:7/secret@/tmp/none.sock",
+		"socket, number sign": "unix://ocpp:7/rest#secret@/tmp/none.sock",
 	} {
 		t.Run(name, func(t *testing.T) {
 			t.Parallel()
@@ -41,6 +45,21 @@ func TestOpenErrors(t *testing.T) {
 				t.Errorf("got %v, want an error without the password", err)
 			}
 		})
+	}
+}
+
+// TestOpen_socketPath: an @ in the path of a socket is allowed when it is
+// escaped, and the error of the connection names the path.
+func TestOpen_socketPath(t *testing.T) {
+	t.Parallel()
+
+	ctx, cancel := context.WithTimeout(t.Context(), openTimeout)
+	defer cancel()
+
+	_, err := Open(ctx, "unix://ocpp:secret@/tmp/no%40ne.sock")
+	if err == nil || !strings.Contains(err.Error(), "/tmp/no@ne.sock") ||
+		strings.Contains(err.Error(), "secret") {
+		t.Errorf("got %v, want an error with the path only", err)
 	}
 }
 

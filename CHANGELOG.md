@@ -10,6 +10,10 @@ with the section names of Conventional Changelog. The project follows
 
 ### Bug Fixes
 
+- Redis driver: the error of `redis.Open` no longer shows a part of the password
+  of a Unix socket when the password had a `/` that was not escaped. `redis.Open`
+  refuses an address with a `#`, or with an `@` in the path: write `%23` and
+  `%40`. ([#25](https://github.com/evcorehq/ocppqueue/issues/25))
 - Redis driver: the error of an address that `redis.Open` cannot read no longer
   shows a part of the password. It did when the password had a `/` or a `?` that
   was not escaped. The error now names the form of the address, and how to escape
