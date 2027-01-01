@@ -31,6 +31,8 @@ func TestOpenErrors(t *testing.T) {
 		"number sign":         "redis://ocpp:7#secret@127.0.0.1:1/0",
 		"socket, slash":       "unix://:/secret@/tmp/none.sock",
 		"socket, rest":        "unix://ocpp:7/secret@/tmp/none.sock",
+		"socket, options":     "unix://ocpp:7/secret?db=rest@/tmp/none.sock",
+		"socket, option":      "unix://ocpp:7/secret?client_name=x@/tmp/no",
 		"socket, number sign": "unix://ocpp:7/rest#secret@/tmp/none.sock",
 	} {
 		t.Run(name, func(t *testing.T) {
