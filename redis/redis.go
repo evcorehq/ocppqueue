@@ -196,7 +196,8 @@ func openWith(
 // isCut reports whether a character of the password ended the host or the path
 // of an address that the client can read. A # begins a part of the URL that the
 // client ignores. After a /, the rest of the password and the @ are in the path
-// of the socket, or in the options after a ?. The error of the connection would show them.
+// of the socket, or in the options after a ?. The error of the connection would
+// show them.
 func isCut(address string) bool {
 	// An @ that is left in the path or in the options was not escaped.
 	location, err := url.Parse(strings.ReplaceAll(address, "%40", "_"))
