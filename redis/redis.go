@@ -41,7 +41,6 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
-	"net/url"
 	"sync"
 	"time"
 
@@ -92,6 +91,15 @@ const (
 	fields
 )
 
+// errAddress reports an address that the client cannot read. The client and
+// net/url repeat a part of the address in their errors, and it can be a part of
+// the password: a / or a ? that is not escaped ends the host inside it. So
+// their text is left out.
+var errAddress = errors.New("redis: cannot read the address: want a " +
+	"redis://, rediss:// or unix:// URL with valid options, such as " +
+	"redis://user:password@host:port/database; in the password, write %25 " +
+	"for %, %2F for /, %3F for ?, and %23 for #")
+
 // errSilent reports a server that does not answer.
 var errSilent = errors.New("the server does not answer")
 
@@ -140,7 +148,7 @@ func openWith(
 ) (*Queue, error) {
 	options, err := client.ParseURL(address)
 	if err != nil {
-		return nil, fmt.Errorf("redis: address: %w", withoutAddress(err))
+		return nil, errAddress
 	}
 
 	// Without it a call waits for the timeout of the client, 5 seconds or more,
@@ -179,17 +187,6 @@ func openWith(
 	queue.loops.Go(queue.recoverLost)
 
 	return queue, nil
-}
-
-// withoutAddress drops the address from an error, because it can hold a
-// password.
-func withoutAddress(err error) error {
-	failed, isURL := errors.AsType[*url.Error](err)
-	if isURL {
-		return failed.Err
-	}
-
-	return err
 }
 
 // Publish puts msg on destination. See [ocppqueue.Queue].
