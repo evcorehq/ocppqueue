@@ -8,7 +8,8 @@
 //	unix:///run/redis/redis.sock?db=0
 //
 // rediss uses TLS and checks the certificate of the server. unix is a Unix
-// socket of this host, whose file permissions say who can connect.
+// socket of this host, whose file permissions say who can connect. Write an @
+// in its path as %40.
 //
 // # What the server needs
 //
@@ -41,6 +42,8 @@ import (
 	"crypto/rand"
 	"errors"
 	"fmt"
+	"net/url"
+	"strings"
 	"sync"
 	"time"
 
@@ -93,12 +96,13 @@ const (
 
 // errAddress reports an address that the client cannot read. The client and
 // net/url repeat a part of the address in their errors, and it can be a part of
-// the password: a / or a ? that is not escaped ends the host inside it. So
+// the password: a /, a ? or a # that is not escaped ends the host inside it. So
 // their text is left out.
 var errAddress = errors.New("redis: cannot read the address: want a " +
 	"redis://, rediss:// or unix:// URL with valid options, such as " +
 	"redis://user:password@host:port/database; in the password, write %25 " +
-	"for %, %2F for /, %3F for ?, and %23 for #")
+	"for %, %2F for /, %3F for ?, and %23 for #; in a path, write %40 " +
+	"for @")
 
 // errSilent reports a server that does not answer.
 var errSilent = errors.New("the server does not answer")
@@ -147,7 +151,7 @@ func openWith(
 	times timing,
 ) (*Queue, error) {
 	options, err := client.ParseURL(address)
-	if err != nil {
+	if err != nil || isCut(address) {
 		return nil, errAddress
 	}
 
@@ -187,6 +191,19 @@ func openWith(
 	queue.loops.Go(queue.recoverLost)
 
 	return queue, nil
+}
+
+// isCut reports whether a character of the password ended the host or the path
+// of an address that the client can read. A # begins a part of the URL that the
+// client ignores. After a /, the rest of the password and the @ are in the path
+// of the socket, or in the options after a ?. The error of the connection would
+// show them.
+func isCut(address string) bool {
+	// An @ that is left in the path or in the options was not escaped.
+	location, err := url.Parse(strings.ReplaceAll(address, "%40", "_"))
+
+	return err != nil || strings.Contains(address, "#") ||
+		strings.Contains(location.Path+location.RawQuery, "@")
 }
 
 // Publish puts msg on destination. See [ocppqueue.Queue].
