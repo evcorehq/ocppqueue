@@ -15,7 +15,7 @@ import (
 const openTimeout = 10 * time.Second
 
 // TestOpenErrors: Open reports a wrong address and a server that does not
-// answer. No error shows the password.
+// answer. No error shows a part of the password.
 func TestOpenErrors(t *testing.T) {
 	t.Parallel()
 
@@ -24,9 +24,9 @@ func TestOpenErrors(t *testing.T) {
 		"wrong scheme": "http://:secret@localhost:6379",
 		"no server":    "redis://:secret@127.0.0.1:1/0",
 		// A / or a ? that is not escaped ends the host.
-		"slash":               "redis://:secret/x@127.0.0.1:1/0",
+		"slash":               "redis://:secret/rest@127.0.0.1:1/0",
 		"slash, rest":         "redis://:/secret@127.0.0.1:1/0",
-		"slash, number":       "redis://:7/secret@127.0.0.1:1/0",
+		"slash, number":       "redis://:7/rest@127.0.0.1:1/0",
 		"question mark, rest": "redis://ocpp:7?secret@127.0.0.1:1/0",
 	} {
 		t.Run(name, func(t *testing.T) {
@@ -36,7 +36,8 @@ func TestOpenErrors(t *testing.T) {
 			defer cancel()
 
 			_, err := Open(ctx, address)
-			if err == nil || strings.Contains(err.Error(), "secret") {
+			if err == nil || strings.Contains(err.Error(), "secret") ||
+				strings.Contains(err.Error(), "rest") {
 				t.Errorf("got %v, want an error without the password", err)
 			}
 		})
