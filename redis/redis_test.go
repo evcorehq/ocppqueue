@@ -56,8 +56,8 @@ func TestOpen_socketPath(t *testing.T) {
 	ctx, cancel := context.WithTimeout(t.Context(), openTimeout)
 	defer cancel()
 
-	_, err := Open(ctx, "unix://ocpp:secret@/tmp/no%40ne.sock")
-	if err == nil || !strings.Contains(err.Error(), "/tmp/no@ne.sock") ||
+	_, err := Open(ctx, "unix://ocpp:secret@/tmp/a dir/no%40ne.sock")
+	if err == nil || !strings.Contains(err.Error(), "/tmp/a dir/no@ne.sock") ||
 		strings.Contains(err.Error(), "secret") {
 		t.Errorf("got %v, want an error with the path only", err)
 	}

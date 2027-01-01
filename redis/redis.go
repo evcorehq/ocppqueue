@@ -198,10 +198,11 @@ func openWith(
 // client ignores. After a /, the rest of the password and the @ are in the path
 // of the socket. The error of the connection would show them.
 func isCut(address string) bool {
-	location, err := url.Parse(address)
+	// An @ that is left in the path was not escaped.
+	location, err := url.Parse(strings.ReplaceAll(address, "%40", "_"))
 
 	return err != nil || strings.Contains(address, "#") ||
-		strings.Contains(location.EscapedPath(), "@")
+		strings.Contains(location.Path, "@")
 }
 
 // Publish puts msg on destination. See [ocppqueue.Queue].
