@@ -95,9 +95,10 @@ const (
 // net/url repeat a part of the address in their errors, and it can be a part of
 // the password: a / or a ? that is not escaped ends the host inside it. So
 // their text is left out.
-var errAddress = errors.New("redis: cannot read the address: want " +
-	"redis://user:password@host:port/database, with %2F for a / and %3F for " +
-	"a ? in the password")
+var errAddress = errors.New("redis: cannot read the address: want a " +
+	"redis://, rediss:// or unix:// URL with valid options, such as " +
+	"redis://user:password@host:port/database; in the password, write %25 " +
+	"for %, %2F for /, %3F for ?, and %23 for #")
 
 // errSilent reports a server that does not answer.
 var errSilent = errors.New("the server does not answer")
